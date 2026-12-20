@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>깊은 숲 · 매일 성경 퀴즈</title>
+  <meta name="description" content="하루 7문제, 문제마다 25초. 남들이 떠올리지 못한 답일수록 겨울 숲 더 깊은 곳까지 나아가 더 큰 괴물을 물리쳐요.">
+  <meta name="theme-color" content="#050a14">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="깊은 숲 · 매일 성경 퀴즈">
+  <meta property="og:description" content="하루 7문제. 희귀한 답일수록 겨울 숲 더 깊이!">
+  <meta property="og:image" content="https://danielmoon0410.github.io/pcl/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <noscript>깊은 숲은 자바스크립트가 있어야 움직여요.</noscript>
+  <div id="app" class="at-home">
+    <canvas id="world" aria-hidden="true"></canvas>
+    <div id="labels" aria-hidden="true"></div>
+
+    <!-- 위쪽 표시 -->
+    <header id="hud">
+      <div class="plaque" id="hud-depth"><small>깊이</small><b>0m</b></div>
+      <div id="pips" aria-label="진행"></div>
+      <div class="plaque right" id="hud-score"><small>점수</small><b>0</b></div>
+    </header>
+    <button id="btn-menu" class="wood-btn" aria-label="메뉴">☰</button>
+    <button id="btn-music" class="wood-btn" aria-label="배경 음악 켜기/끄기">♪</button>
+
+    <!-- 홈 -->
+    <main id="screen-home" class="screen on">
+      <div class="scroll-panel title-panel">
+        <h1>깊은 숲</h1>
+        <p class="tagline">매일 성경 퀴즈로 알아보는<br>내 믿음의 깊이</p>
+        <p class="meta" id="home-meta">7문제 · 25초<br>희귀한 답일수록 더 깊이 들어가요</p>
+        <button class="linkish" id="btn-howto" aria-expanded="false">플레이 방법 ▾</button>
+        <ul class="howto" id="howto" hidden>
+          <li>✝ 모두에게 똑같은 7문제가 하루 한 번</li>
+          <li>✝ 문제마다 25초 · 몇 번이든 다시 입력</li>
+          <li>✝ 희귀한 답일수록 높은 점수, 더 깊이 전진</li>
+          <li>✝ 뻔한 답은 낮은 점수</li>
+          <li>✝ 💡 초성 힌트 2번 (쓰면 그 문제 −10점)</li>
+          <li>✝ 하루 한 번 여정 · 연습은 언제든</li>
+        </ul>
+      </div>
+      <div class="home-actions">
+        <div id="home-streak" class="streak" hidden></div>
+        <button class="gold big" id="btn-daily">▶ 숲으로 들어가기 ◀</button>
+        <p class="next-in" id="next-in" hidden></p>
+        <div class="grid2">
+          <button class="dark" data-open="party">파티</button>
+          <button class="dark" data-open="league">리그</button>
+          <button class="dark" data-open="wardrobe">옷장</button>
+          <button class="dark" id="btn-practice">연습 ∞</button>
+        </div>
+        <footer class="home-foot">
+          <button class="linkish" data-open="past">지난 날들</button> ·
+          <button class="linkish" data-open="privacy">개인정보</button>
+        </footer>
+      </div>
+    </main>
+
+    <!-- 플레이 -->
+    <section id="screen-play" class="screen" aria-live="polite">
+      <div id="card" class="scroll-panel prompt-panel">
+        <p class="qnum" id="qnum">문제 1 / 7</p>
+        <h2 id="prompt"></h2>
+        <p class="qhint">▶ 희귀한 답일수록 더 깊이</p>
+      </div>
+      <div id="room" class="room" hidden></div>
+      <div id="ready" class="ready" hidden>준비<span id="ready-n">1</span></div>
+      <div id="say" class="say-label" hidden></div>
+      <div id="result" class="result" hidden>
+        <canvas id="result-icon" width="54" height="40"></canvas>
+        <div class="tier-plate" id="result-tier">아멘</div>
+        <p class="r-ans" id="result-ans"></p>
+        <p class="r-pts" id="result-pts"></p>
+        <p class="r-flavor" id="result-flavor"></p>
+      </div>
+      <div id="banner" class="banner" hidden></div>
+      <div class="bottom">
+        <div id="toast" class="toast" hidden></div>
+        <form id="bar" class="bar" autocomplete="off">
+          <div class="timer" id="timer"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" class="trk"/><circle cx="22" cy="22" r="19" class="arc" id="timer-arc"/></svg><span id="timer-n">25</span></div>
+          <button type="button" class="hint-btn" id="btn-hint" aria-label="초성 힌트">💡<small id="hint-n">2</small></button>
+          <input id="answer" type="text" inputmode="text" enterkeyhint="go" placeholder="답을 입력하세요…" aria-label="답" maxlength="40" autocapitalize="off" spellcheck="false">
+          <button type="submit" class="gold go" id="btn-go">✝ 전진</button>
+        </form>
+        <button class="gold big" id="btn-next" hidden>더 깊이 ▶</button>
+        <p class="skip" id="skip" hidden>눌러서 건너뛰기</p>
+      </div>
+    </section>
+
+    <!-- 결과 -->
+    <section id="screen-results" class="screen results"><div class="res-col" id="res"></div></section>
+
+    <!-- 창 -->
+    <div id="modal" class="modal" hidden>
+      <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <header><h3 id="modal-title"></h3><button class="x" id="modal-x" aria-label="닫기">×</button></header>
+        <div class="modal-body" id="modal-body"></div>
+      </div>
+    </div>
+    <div id="pop" class="pop" hidden></div>
+    <div id="flash"></div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/questions.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/judge.js"></script>
+  <script src="js/league.js"></script>
+  <script src="js/party.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
