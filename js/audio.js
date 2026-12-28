@@ -1,83 +1,74 @@
-/* 깊은 숲 — 소리 (효과음과 배경 음악을 브라우저에서 바로 만들어요) */
+/* Garden Knights — 소리. 배경 음악과 효과음을 모두 브라우저에서 바로 연주해요 (직접 만든 곡). */
 (function () {
   'use strict';
-  let ac = null, master = null, sfxOn = true, musicOn = false, musicTimer = 0, nextNote = 0, step = 0;
-
+  let ac = null, out, echo, sfxOn = true, musOn = false, song = null, want = null, pos = 0, next = 0, timer = 0, fast = 1;
+  function boot(ctx) {
+    const c = ctx, comp = c.createDynamicsCompressor(), m = c.createGain(); m.gain.value = 0.85; m.connect(comp); comp.connect(c.destination);
+    const d = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter(), wet = c.createGain(); d.delayTime.value = 0.27; fb.gain.value = 0.28; lp.type = 'lowpass'; lp.frequency.value = 2600; wet.gain.value = 0.3;
+    wet.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(m);
+    return { m, wet };
+  }
   function ctx() {
-    if (!ac) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      ac = new AC(); master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
-    }
-    if (ac.state === 'suspended') ac.resume();
+    if (!ac) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; ac = new C(); const b = boot(ac); out = b.m; echo = b.wet; }
+    if (ac.state === 'suspended') ac.resume().catch(() => {});
     return ac;
   }
-  function tone(f, t0, dur, type, vol, slideTo) {
-    const a = ctx(); if (!a) return;
-    const o = a.createOscillator(), gn = a.createGain();
-    o.type = type || 'square'; o.frequency.setValueAtTime(f, t0);
-    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
-    gn.gain.setValueAtTime(0.0001, t0); gn.gain.exponentialRampToValueAtTime(vol || 0.12, t0 + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(gn); gn.connect(master); o.start(t0); o.stop(t0 + dur + 0.02);
-  }
-  function noise(t0, dur, vol, freq, q) {
-    const a = ctx(); if (!a) return;
-    const len = Math.max(1, Math.floor(a.sampleRate * dur)), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    const s = a.createBufferSource(), f = a.createBiquadFilter(), gn = a.createGain();
-    s.buffer = buf; f.type = 'bandpass'; f.frequency.value = freq || 1200; f.Q.value = q || 1;
-    gn.gain.value = vol || 0.2; s.connect(f); f.connect(gn); gn.connect(master); s.start(t0);
-  }
-  const now = () => (ctx() ? ac.currentTime : 0);
-  const N = (n) => 440 * Math.pow(2, (n - 69) / 12);
-
-  const SFX = {
-    click() { tone(880, now(), 0.05, 'square', 0.05); },
-    key() { tone(1400 + Math.random() * 300, now(), 0.025, 'triangle', 0.025); },
-    submit() { const t = now(); tone(520, t, 0.08, 'square', 0.07); tone(780, t + 0.06, 0.1, 'square', 0.07); },
-    miss() { const t = now(); tone(220, t, 0.12, 'square', 0.07, 160); tone(180, t + 0.1, 0.16, 'square', 0.06, 120); },
-    tick() { tone(1000, now(), 0.04, 'square', 0.04); },
-    step() { noise(now(), 0.06, 0.12, 900 + Math.random() * 400, 0.8); },
-    pass() { tone(1320, now(), 0.06, 'triangle', 0.05); },
-    slash() { const t = now(); noise(t, 0.12, 0.25, 3000, 0.7); tone(900, t, 0.08, 'sawtooth', 0.03, 300); },
-    hit() { const t = now(); tone(140, t, 0.12, 'square', 0.12, 70); noise(t, 0.08, 0.2, 600, 1); },
-    defeat(level) {
-      const t = now(), base = [60, 62, 64, 67, 69, 72][level] || 60;
-      const seq = [0, 4, 7, 12, 16, 19].slice(0, 3 + Math.min(3, level));
-      seq.forEach((s, i) => tone(N(base + s), t + i * 0.07, 0.18, 'square', 0.07));
-      if (level >= 5) { [0, 7, 12, 19, 24].forEach((s, i) => tone(N(72 + s), t + 0.45 + i * 0.06, 0.3, 'triangle', 0.08)); }
-    },
-    timeout() { const t = now(); tone(330, t, 0.2, 'triangle', 0.08, 196); tone(196, t + 0.18, 0.35, 'triangle', 0.08, 147); },
-    ready() { tone(660, now(), 0.08, 'square', 0.05); },
-    complete() { const t = now(); [0, 4, 7, 12, 7, 12, 16].forEach((s, i) => tone(N(67 + s), t + i * 0.09, 0.2, 'square', 0.06)); },
-    unlock() { const t = now(); [0, 5, 9, 12].forEach((s, i) => tone(N(72 + s), t + i * 0.08, 0.25, 'triangle', 0.08)); },
-    hint() { const t = now(); tone(1046, t, 0.1, 'triangle', 0.06); tone(1568, t + 0.08, 0.16, 'triangle', 0.05); },
+  const HZ = (n) => 440 * 2 ** ((n - 69) / 12);
+  const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const midi = (s) => NOTE[s[0]] + (s.includes('#') ? 1 : 0) + 12 * (Number(s[s.length - 1]) + 1);
+  function env(t, a, d, v, e) { const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(out); if (e) { const s = ac.createGain(); s.gain.value = e; g.connect(s); s.connect(echo); } return g; }
+  function osc(type, f, t, d, g, to) { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); o.connect(g); o.start(t); o.stop(t + d + 0.05); return o; }
+  let nz = null;
+  function noise(t, d, v, type, f, q) { if (!nz || nz.sampleRate !== ac.sampleRate) { nz = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const a = nz.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; } const s = ac.createBufferSource(), fl = ac.createBiquadFilter(); s.buffer = nz; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q || 0.8; s.connect(fl); fl.connect(env(t, 0.003, d, v)); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.05); }
+  // 악기
+  const I = {
+    pluck(n, t, d, v) { const g = env(t, 0.004, Math.max(0.22, d * 1.3), v, 0.5); osc('triangle', HZ(n), t, d * 1.4 + 0.2, g); const h = env(t, 0.002, 0.09, v * 0.45); osc('square', HZ(n + 12), t, 0.1, h); },
+    flute(n, t, d, v) { const g = env(t, 0.035, d * 1.15, v, 0.7), o = osc('sine', HZ(n), t, d * 1.2, g), l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 5.6; lg.gain.value = HZ(n) * 0.007; l.connect(lg); lg.connect(o.frequency); l.start(t + 0.08); l.stop(t + d * 1.2 + 0.05); osc('triangle', HZ(n), t, d * 1.2, env(t, 0.03, d, v * 0.35)); },
+    bell(n, t, d, v) { osc('sine', HZ(n), t, 0.6, env(t, 0.002, 0.5, v, 0.8)); osc('sine', HZ(n) * 3.98, t, 0.15, env(t, 0.001, 0.12, v * 0.35)); },
+    bass(n, t, d, v) { osc('triangle', HZ(n), t, d + 0.1, env(t, 0.006, d, v)); osc('sine', HZ(n), t, d + 0.1, env(t, 0.006, d, v * 0.6)); },
+    kick(t, v) { osc('sine', 130, t, 0.13, env(t, 0.002, 0.13, v), 48); }, hat(t, v) { noise(t, 0.035, v, 'highpass', 7500); }, clap(t, v) { noise(t, 0.09, v, 'bandpass', 1700, 1.1); },
   };
-
-  // 오르골 같은 겨울 노래 (D 도리안)
-  const MEL = [74, 0, 77, 0, 81, 79, 77, 0, 76, 0, 74, 72, 74, 0, 0, 0, 69, 0, 72, 0, 74, 76, 77, 0, 76, 74, 72, 0, 74, 0, 0, 0];
-  const BASS = [50, 50, 53, 53, 48, 48, 50, 50];
-  function schedule() {
-    const a = ctx(); if (!a || !musicOn) return;
-    const spb = 60 / 84 / 2;
-    while (nextNote < a.currentTime + 0.25) {
-      const m = MEL[step % MEL.length];
-      if (m) tone(N(m), nextNote, spb * 1.8, 'triangle', 0.035);
-      if (step % 4 === 0) tone(N(BASS[(step / 4) % BASS.length]), nextNote, spb * 3.6, 'sine', 0.05);
-      if (step % 8 === 4) tone(N(MEL[(step + 8) % MEL.length] || 81) + 0, nextNote, spb, 'sine', 0.012);
-      nextNote += spb; step++;
-    }
+  // 노래: 한 마디 = 8분음표 8개
+  const SONGS = {
+    town: { bpm: 116, swing: 0.16, lead: 'flute',
+      ch: ['C3', 'A2', 'F2', 'G2', 'C3', 'E3', 'F2', 'G2', 'F2', 'G2', 'E3', 'A2', 'D3', 'G2', 'C3', 'C3'], mi: '0100010001011000',
+      mel: `G4 . C5 D5 E5 . G5 .|E5 . D5 C5 A4 . C5 .|A4 . C5 F5 E5 . D5 C5|D5 . B4 . G4 . . .|G4 . C5 D5 E5 . C6 .|B5 . G5 . E5 . G5 .|A5 . G5 F5 E5 . D5 .|D5 E5 F5 . G5 . . .|A5 . A5 G5 A5 . C6 .|B5 . A5 . G5 . . .|G5 . G5 F5 G5 . B5 .|A5 . G5 . E5 . . .|F5 . E5 F5 A5 . F5 .|G5 . F5 E5 D5 . B4 .|C5 . E5 . G5 . E5 .|C5 . . . G4 . . .` },
+    battle: { bpm: 142, swing: 0, lead: 'pluck', drive: true,
+      ch: ['A2', 'G2', 'F2', 'E2', 'A2', 'G2', 'F2', 'G2'], mi: '10000000',
+      mel: `A4 C5 E5 C5 A5 . E5 .|G5 . D5 B4 D5 . G5 .|F5 . C5 A4 C5 . F5 .|E5 . B4 G#4 B4 . E5 .|A5 . G5 . E5 . C5 .|B4 . D5 . G5 . D5 .|A5 G5 F5 . C5 . F5 .|G5 . A5 . B5 . . .` },
+  };
+  for (const s of Object.values(SONGS)) s.seq = s.mel.split('|').flatMap((b) => b.trim().split(/\s+/));
+  function playStep(s, i, t, sp) {
+    const bar = Math.floor(i / 8) % s.ch.length, k = i % 8, root = midi(s.ch[bar]), minor = s.mi[bar] === '1', tri = [0, minor ? 3 : 4, 7, 12], n = s.seq[i % s.seq.length];
+    const tt = t + (k % 2 ? sp * s.swing : 0);
+    if (n !== '.') { let len = 1; while (s.seq[(i + len) % s.seq.length] === '.' && len < 6) len++; I[s.lead](midi(n), tt, sp * len * 0.92, s.lead === 'flute' ? 0.17 : 0.13); if (s.drive) I.bell(midi(n) + 12, tt, sp, 0.035); }
+    if (k === 0 || k === 4 || (s.drive && k % 2 === 0)) I.bass(root - (root > 47 ? 12 : 0) + (k === 4 ? 7 : 0), tt, sp * (s.drive ? 0.9 : 1.8), 0.22);
+    I.pluck(root + 12 + tri[[0, 2, 1, 2, 3, 2, 1, 2][k]], tt, sp, s.drive ? 0.045 : 0.06);
+    if (!s.drive && i % 32 === 28) I.bell(root + 36, tt, sp, 0.06);
+    I.hat(tt, k % 2 ? 0.03 : 0.018); if (k === 0 || (s.drive && k === 5)) I.kick(tt, 0.3); if (k === 4) I.clap(tt, s.drive ? 0.12 : 0.06);
   }
+  function pump() { if (!ac || !musOn || !song) return; while (next < ac.currentTime + 0.35) { const sp = 60 / (song.bpm * fast) / 2; playStep(song, pos++, next, sp); next += sp; } }
+  function start() { clearInterval(timer); song = musOn && want ? SONGS[want] : null; if (!song || !ctx()) return; pos = 0; next = ac.currentTime + 0.12; timer = setInterval(pump, 90); }
 
-  window.PCL_AUDIO = {
-    play(name, arg) { if (!sfxOn) return; try { SFX[name] && SFX[name](arg); } catch (e) { /* 소리 없이 계속 */ } },
-    setSfx(v) { sfxOn = !!v; },
-    setMusic(v) {
-      musicOn = !!v;
-      clearInterval(musicTimer);
-      if (musicOn) { const a = ctx(); if (!a) return; nextNote = a.currentTime + 0.1; musicTimer = setInterval(schedule, 100); }
-    },
-    unlock() { ctx(); },
-    get musicOn() { return musicOn; },
+  const arp = (ns, gap, ins, v, d) => ns.forEach((n, i) => I[ins](n, ac.currentTime + i * gap, d || 0.25, v));
+  const FX = {
+    click() { const t = ac.currentTime; osc('triangle', 900, t, 0.05, env(t, 0.002, 0.05, 0.25), 1300); },
+    join() { arp([72, 76, 79, 84], 0.07, 'bell', 0.16); },
+    quest() { arp([67, 72, 76], 0.075, 'pluck', 0.18); arp([79, 84], 0.12, 'bell', 0.14); },
+    submit() { arp([76, 83], 0.07, 'bell', 0.18); }, error() { const t = ac.currentTime; osc('square', 210, t, 0.1, env(t, 0.004, 0.1, 0.07)); osc('square', 170, t + 0.11, 0.14, env(t + 0.11, 0.004, 0.14, 0.07)); },
+    tick() { const t = ac.currentTime; osc('sine', 1250, t, 0.05, env(t, 0.001, 0.05, 0.14)); }, timeup() { arp([88, 84, 88, 84], 0.12, 'bell', 0.2); },
+    cast() { const t = ac.currentTime; osc('sine', 620, t, 0.18, env(t, 0.01, 0.2, 0.24, 0.6), 1800); }, hit(i) { const t = ac.currentTime; osc('square', 260 + (i || 0) * 45, t, 0.09, env(t, 0.002, 0.11, 0.34), 90); noise(t, 0.09, 0.6, 'bandpass', 1400, 0.7); I.bell(76 + (i || 0) * 2, t, 0.2, 0.2); },
+    pop() { const t = ac.currentTime; osc('sine', 480, t, 0.08, env(t, 0.002, 0.09, 0.3), 980); }, jump() { const t = ac.currentTime; osc('triangle', 360, t, 0.11, env(t, 0.004, 0.12, 0.3), 760); },
+    land() { const t = ac.currentTime; osc('sine', 120, t, 0.2, env(t, 0.002, 0.24, 0.9), 45); noise(t, 0.14, 0.5, 'lowpass', 500); },
+    defeat(r) { arp([60, 64, 67, 72, 76, 79].slice(0, 3 + Math.min(3, r || 0)).map((n) => n + 7), 0.055, 'pluck', 0.16); }, buff() { arp([79, 83, 86, 91], 0.05, 'bell', 0.15); },
+    up() { arp([72, 76, 79, 84, 88, 91], 0.06, 'bell', 0.17); arp([60, 67, 72], 0.12, 'flute', 0.12, 0.5); }, fail() { arp([67, 66, 65, 64], 0.16, 'flute', 0.14, 0.2); },
+    fanfare() { arp([67, 67, 67, 72], 0.13, 'pluck', 0.2, 0.3); setTimeout(() => ac && [72, 76, 79, 84].forEach((n) => I.flute(n, ac.currentTime, 1.3, 0.12)), 520); setTimeout(() => ac && arp([84, 88, 91, 96, 91, 96], 0.09, 'bell', 0.14), 700); },
+  };
+  window.GK_AUDIO = {
+    play(n, a) { if (!sfxOn || !FX[n]) return; try { if (ctx()) FX[n](a); } catch (e) { /* 소리 없이 계속 */ } },
+    music(n) { if (want === n) return; want = n; start(); }, hurry(v) { fast = v ? 1.14 : 1; },
+    set sfx(v) { sfxOn = v; }, get sfx() { return sfxOn; }, set mus(v) { musOn = v; start(); }, get mus() { return musOn; }, unlock() { ctx(); },
+    // 소리 크기 점검용: 노래를 화면 밖에서 미리 연주해 봐요
+    async render(name, secs) { const keep = [ac, out, echo, nz], C = new OfflineAudioContext(1, 44100 * secs, 44100); ac = C; nz = null; const b = boot(C); out = b.m; echo = b.wet; if (SONGS[name]) { const s = SONGS[name], sp = 60 / s.bpm / 2; for (let i = 0, t = 0.05; t < secs - 0.5; i++, t += sp) playStep(s, i, t, sp); } else FX[name](4); [ac, out, echo, nz] = keep; return (await C.startRendering()).getChannelData(0); },
   };
 })();
